@@ -82,3 +82,35 @@ contenant des espaces ou des caractères spéciaux.
   à partir d'un état connu comme sain. La conserver hors du dossier surveillé
   ne suffit pas à la protéger contre un attaquant privilégié.
 - Ce prototype ne remplace pas un outil FIM de production.
+
+## Tableau de bord web local (extension de la v1.1)
+
+Le moteur reste entièrement en C. Un adaptateur HTTP Python (bibliothèque
+standard uniquement) appelle `sentinel scan ... --json` automatiquement et
+met les résultats à disposition d'une page HTML/CSS/JavaScript locale.
+
+```sh
+make
+python3 web/server.py demo demo.baseline --interval 2
+```
+
+Ouvrir http://localhost:8080 dans le navigateur. `Ctrl+C` arrête le serveur.
+La référence doit exister au préalable. Le port peut être changé avec
+`--port 8081`. Le navigateur affiche les compteurs, les écarts à la référence,
+les 30 derniers scans de la session, des filtres et un export JSON.
+
+L'API en lecture seule est `/api/status`. Elle écoute uniquement sur 127.0.0.1 ;
+ne pas exposer ce prototype sur un réseau (pas d'authentification). Les chemins
+peuvent contenir des informations sensibles : utiliser des fichiers de démo.
+Les scans sont périodiques, pas des notifications inotify : un changement
+transitoire entre deux scans peut passer inaperçu. Chaque scan relit les fichiers,
+ce qui coûte du temps et des E/S pour un grand répertoire. L'historique est en
+mémoire, non persistant ; il représente des écarts à la référence et non des
+événements uniques. En cas d'erreur, le dernier rapport valide reste affiché
+avec un avertissement explicite. La base n'est pas modifiée par le serveur.
+
+Test d'intégration HTTP (moteur C, changements, et état d'erreur) :
+
+```sh
+python3 tests/test_web.py
+```
