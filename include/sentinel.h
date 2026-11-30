@@ -21,5 +21,6 @@ int snapshot_sort(Snapshot *s);
 int collect(const char *root, Snapshot *s);
 int baseline_write(const char *path, const Snapshot *s);
 int baseline_read(const char *path, Snapshot *s);
-int compare(const Snapshot *old, const Snapshot *now);
+double monotonic_seconds(void);
+int compare(const Snapshot *old, const Snapshot *now, int json, double elapsed);
 #endif

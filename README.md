@@ -39,9 +39,26 @@ du répertoire surveillé ; `init` refuse d'écraser une référence existante.
 
 Codes de retour : 0 = succès / aucune différence, 1 = différences, 2 = erreur.
 
+## Rapport JSON et options (v1.1)
+
+```sh
+./sentinel --help
+./sentinel --version
+./sentinel scan demo demo.baseline --json > report.json
+```
+
+Le JSON contient les événements, les compteurs, un horodatage UTC et la durée
+écoulée de la lecture de la référence et de la collecte. Un scan détectant des
+changements retourne toujours 1, même avec `--json`. Les noms sont encodés
+byte par byte : les octets non ASCII sont représentés par `\u00XX`, ce qui
+permet de les retrouver (par exemple avec `path.encode("latin-1")` en Python).
+Le terminal interactif affiche des couleurs ; une sortie redirigée reste simple.
+GitHub Actions compile et lance les tests à chaque push ou pull request.
+
 ## Architecture
 
-- `src/main.c` : CLI, comparaison et rapport.
+- `src/main.c` : CLI et orchestration.
+- `src/report.c` : comparaison, rapport terminal et JSON.
 - `src/scanner.c` : parcours récursif, stockage dynamique et tri des entrées.
 - `src/hash.c` : lecture par blocs et SHA-256 avec OpenSSL EVP.
 - `src/baseline.c` : écriture et lecture de la référence, validation du format.
