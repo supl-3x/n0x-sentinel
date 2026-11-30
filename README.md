@@ -82,3 +82,55 @@ contenant des espaces ou des caractères spéciaux.
   à partir d'un état connu comme sain. La conserver hors du dossier surveillé
   ne suffit pas à la protéger contre un attaquant privilégié.
 - Ce prototype ne remplace pas un outil FIM de production.
+
+## Tableau de bord web local (v1.3, moteur C v1.1)
+
+Le moteur reste entièrement en C. Un adaptateur HTTP Python (bibliothèque
+standard uniquement) appelle `sentinel scan ... --json` automatiquement et
+met les résultats à disposition d'une page HTML/CSS/JavaScript locale.
+
+```sh
+make
+python3 web/server.py
+```
+
+Ouvrir http://localhost:8080. Créer un dossier de démonstration autorisé et
+indiquer son chemin Linux ainsi que celui de la baseline (hors dossier surveillé,
+parent existant). Cocher la création de référence uniquement si l'état est sain.
+Configurer et démarrer, puis arrêter ou reprendre depuis le navigateur.
+Une référence existante n'est jamais écrasée. On peut aussi démarrer directement :
+
+```sh
+python3 web/server.py demo demo.baseline --interval 2
+```
+
+Le serveur écoute uniquement sur 127.0.0.1. Les routes POST exigent une origine
+locale identique et un en-tête spécifique ; aucune authentification locale.
+Ne pas exposer ce prototype sur le réseau. Ctrl+C arrête le serveur au premier
+plan. `--port 8081` change le port. L'API `/api/status` expose le rapport, les
+30 derniers scans et les 100 dernières transitions OPENED/RESOLVED. Les routes
+POST `/api/configure`, `/api/stop` et `/api/start` pilotent le monitoring.
+
+SQLite conserve jusqu'à 500 scans et 1000 transitions par identité de référence
+(chemin, métadonnées du fichier) dans `~/.local/state/n0x-sentinel/history.sqlite3`.
+Utiliser `--db CHEMIN` pour choisir une autre base hors du dossier surveillé.
+Après redémarrage, sélectionner de nouveau la même référence pour retrouver son
+historique ; la configuration ne redémarre pas seule. Un écart persistant ne
+crée pas un nouvel incident à chaque scan ; le retour à l'état initial produit
+une transition RESOLVED. Un changement de contenu qui reste MODIFIED n'est pas
+un nouvel incident. Les transitions sont observées, pas des preuves d'attaque.
+
+Les scans sont périodiques et relisent les fichiers ; un changement transitoire
+entre deux scans peut passer inaperçu. Une erreur conserve le dernier rapport
+valide avec avertissement. La baseline n'est ni signée ni authentifiée ; elle
+ne doit pas être modifiée pendant la surveillance. Le serveur n'est pas un
+outil de production et utilise les droits du compte qui le lance. Ne surveiller
+que des fichiers de démonstration ou explicitement autorisés.
+
+Tests :
+
+```sh
+make test
+python3 tests/test_web.py
+python3 tests/test_control.py
+```
