@@ -1,6 +1,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let report = null, state = null, exportUrl = null;
+let report = null, state = null, exportUrl = null, initialized = false, busy = false;
+function rows(id, values){const body=$(id);body.replaceChildren();for(const valuesRow of values){const tr=document.createElement('tr');for(const value of valuesRow){const td=document.createElement('td');td.textContent=value;tr.append(td);}body.append(tr);}}
+function controls(){const running=Boolean(state?.running);$('running').textContent=running?'ACTIF':'ARRÊTÉ';$('configure').disabled=busy||running;$('start').disabled=busy||running||!state?.directory;$('stop').disabled=busy||!running;for(const id of ['directory','baseline','period','create'])$(id).disabled=busy||running;}
+async function control(action,payload){busy=true;controls();try{const res=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Sentinel-Control':'1'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw Error(data.error||'HTTP '+res.status);update(data);$('control-message').textContent='Opération réussie.';}catch(e){$('control-message').textContent=e.message;}finally{busy=false;controls();}}
+$('config').addEventListener('submit',e=>{e.preventDefault();if($('create').checked&&!confirm('Créer une référence à partir de cet état supposé sain ?'))return;control('configure',{directory:$('directory').value,baseline:$('baseline').value,interval:Number($('period').value),create:$('create').checked});});
+$('start').addEventListener('click',()=>control('start',{}));$('stop').addEventListener('click',()=>control('stop',{}));
 function connection(ok, label) { $('connection').className = 'dot ' + (ok ? 'online' : 'offline'); $('connection-label').textContent = label; }
 function drawEvents() {
   const body = $('events'); body.replaceChildren();
@@ -26,16 +31,19 @@ function chart(history) {
 }
 function update(data) {
   state=data; report=data.report;
-  connection(!data.error, data.error?'ERREUR MOTEUR':'MOTEUR CONNECTÉ');
+  if(!initialized){$('directory').value=data.directory;$('baseline').value=data.baseline;$('period').value=data.interval;initialized=true;}
+  controls();rows('incident-rows',data.incidents.map(i=>[i.timestamp,i.action,i.status,i.path]));$('incident-empty').hidden=Boolean(data.incidents.length);rows('history-rows',[...data.history].reverse().map(i=>[i.timestamp,i.unchanged,i.anomalies,(i.scan_seconds*1000).toFixed(2)]));
+  connection(!data.error, data.error?'ERREUR MOTEUR':data.running?'MOTEUR CONNECTÉ':'MONITORING ARRÊTÉ');
   $('interval').textContent=`Scan automatique : ${data.interval} s après chaque analyse`;
   const hero=document.querySelector('.hero');
-  hero.className='hero '+(data.error||!report?'pending':report.summary.anomalies?'alert':'');
-  $('status').textContent=data.error?'ANALYSE EN ERREUR':!report?'Initialisation…':report.summary.anomalies?'INTÉGRITÉ ALTÉRÉE':'INTÉGRITÉ VÉRIFIÉE';
-  $('status-detail').textContent=data.error?data.error+(report?' — dernier rapport valide affiché.':''):!report?'En attente du premier scan.':`${report.summary.anomalies} écart(s) détecté(s) par rapport à la référence SHA-256.`;
+  hero.className='hero '+(data.error||!report||!data.running?'pending':report.summary.anomalies?'alert':'');
+  $('status').textContent=data.error?'ANALYSE EN ERREUR':!data.running?'MONITORING ARRÊTÉ':!report?'Initialisation…':report.summary.anomalies?'INTÉGRITÉ ALTÉRÉE':'INTÉGRITÉ VÉRIFIÉE';
+  $('status-detail').textContent=data.error?data.error+(report?' — dernier rapport valide affiché.':''):!data.running?'Aucun scan automatique en cours ; dernier rapport éventuellement conservé.':!report?'En attente du premier scan.':`${report.summary.anomalies} écart(s) détecté(s) par rapport à la référence SHA-256.`;
   if(report){for(const k of ['unchanged','modified','new','deleted'])$(k).textContent=report.summary[k];$('count').textContent=report.summary.anomalies;$('timestamp').textContent=report.timestamp;$('duration').textContent=(report.scan_seconds*1000).toFixed(2)+' ms';}
+  else {for(const k of ['unchanged','modified','new','deleted','count','timestamp','duration'])$(k).textContent='—';}
   drawEvents();chart(data.history);
 }
-async function refresh(){try{const res=await fetch('/api/status',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);update(await res.json());}catch(e){connection(false,'HORS LIGNE');document.querySelector('.hero').className='hero pending';$('status').textContent='CONNEXION PERDUE';$('status-detail').textContent='Serveur inaccessible — les données précédentes ne sont plus actualisées.';}finally{setTimeout(refresh,1000);}}
+async function refresh(){try{if(busy)return;const res=await fetch('/api/status',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);const data=await res.json();if(!busy)update(data);}catch(e){connection(false,'HORS LIGNE');document.querySelector('.hero').className='hero pending';$('status').textContent='CONNEXION PERDUE';$('status-detail').textContent='Serveur inaccessible — les données précédentes ne sont plus actualisées.';}finally{setTimeout(refresh,1000);}}
 $('filter').addEventListener('change',drawEvents);$('search').addEventListener('input',drawEvents);
 $('export').addEventListener('click',e=>{if(!report){e.preventDefault();return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));$('export').href=exportUrl;});
 refresh();

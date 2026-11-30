@@ -11,3 +11,4 @@ jobs:
       - run: make
       - run: make test
       - run: python3 tests/test_web.py
+      - run: python3 tests/test_control.py
