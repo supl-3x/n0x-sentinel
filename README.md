@@ -1,1 +1,67 @@
 # N0X Sentinel
+
+Outil de surveillance d'intégrité de fichiers en C (Linux / WSL).
+
+## Objectif
+
+Créer une référence SHA-256 des fichiers réguliers d'un répertoire, puis comparer
+son état ultérieur à cette référence afin de repérer des créations, suppressions
+et modifications de contenu. C'est un prototype pédagogique de File Integrity
+Monitoring (FIM), destiné à des répertoires de test autorisés.
+
+## Installation
+
+```sh
+sudo apt install build-essential libssl-dev
+make
+make test
+```
+
+La compilation utilise C11 et OpenSSL EVP pour SHA-256.
+
+## Démonstration
+
+```sh
+mkdir -p demo/sub
+printf 'original\n' > demo/sub/config.txt
+printf 'temporary\n' > demo/old.txt
+./sentinel init demo demo.baseline
+./sentinel scan demo demo.baseline
+printf 'modified\n' > demo/sub/config.txt
+rm demo/old.txt
+printf 'new\n' > demo/new.txt
+./sentinel scan demo demo.baseline
+```
+
+Le dernier scan affiche `MODIFIED`, `DELETED` et `NEW`. Les fichiers inchangés
+sont comptabilisés dans le résumé. La référence doit être conservée en dehors
+du répertoire surveillé ; `init` refuse d'écraser une référence existante.
+
+Codes de retour : 0 = succès / aucune différence, 1 = différences, 2 = erreur.
+
+## Architecture
+
+- `src/main.c` : CLI, comparaison et rapport.
+- `src/scanner.c` : parcours récursif, stockage dynamique et tri des entrées.
+- `src/hash.c` : lecture par blocs et SHA-256 avec OpenSSL EVP.
+- `src/baseline.c` : écriture et lecture de la référence, validation du format.
+- `include/sentinel.h` : types et interfaces.
+- `tests/test.sh` : tests d'intégration.
+
+Le tri des chemins permet de comparer deux listes par fusion en O(n + m),
+après un tri en O(n log n). Le coût du hachage dépend du volume de données lu.
+Les chemins sont encodés en hexadécimal dans la référence pour gérer les noms
+contenant des espaces ou des caractères spéciaux.
+
+## Limites et sécurité
+
+- Analyse ponctuelle (pas de surveillance temps réel).
+- Seuls les fichiers réguliers sont comparés ; liens symboliques et fichiers
+  spéciaux sont ignorés. Les permissions, propriétaires et dates ne sont pas suivis.
+- Les erreurs de lecture interrompent l'analyse plutôt que de produire un faux
+  rapport complet. Le parcours n'est pas conçu pour résister aux modifications
+  concurrentes hostiles du système de fichiers.
+- La référence n'est ni signée ni authentifiée : elle doit être protégée et créée
+  à partir d'un état connu comme sain. La conserver hors du dossier surveillé
+  ne suffit pas à la protéger contre un attaquant privilégié.
+- Ce prototype ne remplace pas un outil FIM de production.

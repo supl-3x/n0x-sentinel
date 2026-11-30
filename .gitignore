@@ -1,0 +1,6 @@
+*.o
+/sentinel
+*.baseline
+*.tmp.*
+
+/demo/
