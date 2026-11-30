@@ -3,35 +3,6 @@
 #include <string.h>
 #include <sys/stat.h>
 
-static void show(const char *status, const char *path)
-{
-    printf("[%-8s] ", status);
-    /* Escape control characters so filenames cannot inject terminal commands. */
-    for (const unsigned char *p = (const unsigned char *)path; *p; ++p) {
-        if (*p < 32 || *p == 127 || *p == '\\') printf("\\x%02x", (unsigned int)*p);
-        else putchar(*p);
-    }
-    putchar('\n');
-}
-
-int compare(const Snapshot *old, const Snapshot *now)
-{
-    size_t i = 0, j = 0, modified = 0, added = 0, deleted = 0, unchanged = 0;
-    while (i < old->count || j < now->count) {
-        int order = i == old->count ? 1 : j == now->count ? -1 : strcmp(old->items[i].path, now->items[j].path);
-        if (order < 0) { show("DELETED", old->items[i++].path); ++deleted; }
-        else if (order > 0) { show("NEW", now->items[j++].path); ++added; }
-        else {
-            if (strcmp(old->items[i].hash, now->items[j].hash)) {
-                show("MODIFIED", now->items[j].path); ++modified;
-            } else ++unchanged;
-            ++i; ++j;
-        }
-    }
-    printf("\nUnchanged: %zu | Modified: %zu | New: %zu | Deleted: %zu\n", unchanged, modified, added, deleted);
-    return modified || added || deleted ? 1 : 0;
-}
-
 /* The baseline must live outside the monitored tree. */
 static int outside(const char *root, const char *file)
 {
@@ -49,14 +20,27 @@ static int outside(const char *root, const char *file)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 || (strcmp(argv[1], "init") && strcmp(argv[1], "scan"))) {
-        fprintf(stderr, "Usage: %s init|scan DIRECTORY BASELINE\n", argv[0]);
+    if (argc == 2 && !strcmp(argv[1], "--help")) {
+        printf("N0X Sentinel — SHA-256 file integrity monitoring\n"
+            "Usage: %s init DIRECTORY BASELINE\n"
+            "       %s scan DIRECTORY BASELINE [--json]\n"
+            "Exit codes: 0 success, 1 changes detected, 2 error.\n", argv[0], argv[0]);
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--version")) {
+        puts("N0X Sentinel 1.1.0");
+        return 0;
+    }
+    int json = argc == 5 && !strcmp(argv[1], "scan") && !strcmp(argv[4], "--json");
+    if ((argc != 4 && !json) || (strcmp(argv[1], "init") && strcmp(argv[1], "scan"))) {
+        fprintf(stderr, "Usage: %s init|scan DIRECTORY BASELINE [--json]\n", argv[0]);
         return 2;
     }
     if (!outside(argv[2], argv[3])) {
         fprintf(stderr, "Baseline must be outside the monitored directory; its parent must exist.\n");
         return 2;
     }
+    double start = monotonic_seconds();
     Snapshot old = {0}, now = {0};
     int rc = 2;
     if (!strcmp(argv[1], "scan") && baseline_read(argv[3], &old)) {
@@ -67,7 +51,7 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "init")) {
         if (baseline_write(argv[3], &now)) fprintf(stderr, "Cannot create baseline (already exists or write failed).\n");
         else { printf("Baseline created: %zu files\n", now.count); rc = 0; }
-    } else rc = compare(&old, &now);
+    } else rc = compare(&old, &now, json, monotonic_seconds() - start);
 done:
     snapshot_free(&old);
     snapshot_free(&now);
