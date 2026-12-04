@@ -5,7 +5,7 @@ CFLAGS += -std=c11 -Wall -Wextra -Werror -pedantic
 LDLIBS += -lcrypto
 SRC := $(wildcard src/*.c)
 OBJ := $(SRC:.c=.o)
-.PHONY: all clean test
+.PHONY: all clean test demo
 all: sentinel
 sentinel: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
@@ -14,3 +14,6 @@ clean:
 	rm -f $(OBJ) sentinel
 test: sentinel
 	sh tests/test.sh
+
+demo: sentinel
+	@sh scripts/demo.sh

@@ -19,32 +19,30 @@ make test
 
 La compilation utilise C11 et OpenSSL EVP pour SHA-256.
 
-## Démonstration
+## Démonstration locale, sans toucher à tes fichiers
 
 ```sh
-mkdir -p demo/sub
-printf 'original\n' > demo/sub/config.txt
-printf 'temporary\n' > demo/old.txt
-./sentinel init demo demo.baseline
-./sentinel scan demo demo.baseline
-printf 'modified\n' > demo/sub/config.txt
-rm demo/old.txt
-printf 'new\n' > demo/new.txt
-./sentinel scan demo demo.baseline
+make demo
 ```
 
-Le dernier scan affiche `MODIFIED`, `DELETED` et `NEW`. Les fichiers inchangés
-sont comptabilisés dans le résumé. La référence doit être conservée en dehors
-du répertoire surveillé ; `init` refuse d'écraser une référence existante.
+Le script crée trois fichiers fictifs et une référence dans un dossier
+temporaire. Il vérifie d’abord que rien n’a changé, puis modifie
+`sub/config.txt`, supprime `old.txt` et crée `new.txt`. Le rapport final
+affiche `MODIFIED`, `DELETED` et `NEW`, ainsi qu’un fichier inchangé.
+Le dossier temporaire est automatiquement supprimé.
 
-Codes de retour : 0 = succès / aucune différence, 1 = différences, 2 = erreur.
+La commande `sentinel scan` renvoie `0` sans différence, `1` avec des
+différences et `2` en cas d’erreur. La démonstration se termine avec succès
+quand elle obtient le code `1` attendu ; elle échoue si le scénario ne se passe
+pas comme prévu.
 
 ## Rapport JSON et options (v1.1)
 
 ```sh
 ./sentinel --help
 ./sentinel --version
-./sentinel scan demo demo.baseline --json > report.json
+make
+sh scripts/demo.sh --json > report.json
 ```
 
 Le JSON contient les événements, les compteurs, un horodatage UTC et la durée
@@ -72,7 +70,7 @@ contenant des espaces ou des caractères spéciaux.
 
 ## Limites et sécurité
 
-- Analyse ponctuelle (pas de surveillance temps réel).
+- Le CLI effectue un scan ponctuel ; le tableau de bord lance des scans périodiques, pas une surveillance temps réel.
 - Seuls les fichiers réguliers sont comparés ; liens symboliques et fichiers
   spéciaux sont ignorés. Les permissions, propriétaires et dates ne sont pas suivis.
 - Les erreurs de lecture interrompent l'analyse plutôt que de produire un faux
@@ -83,7 +81,9 @@ contenant des espaces ou des caractères spéciaux.
   ne suffit pas à la protéger contre un attaquant privilégié.
 - Ce prototype ne remplace pas un outil FIM de production.
 
-## Tableau de bord web local (v1.3, moteur C v1.1)
+## Tableau de bord web local
+
+La version affichée par `sentinel --version` correspond au moteur C (1.1.0), pas au tableau de bord.
 
 Le moteur reste entièrement en C. Un adaptateur HTTP Python (bibliothèque
 standard uniquement) appelle `sentinel scan ... --json` automatiquement et
@@ -101,7 +101,7 @@ Configurer et démarrer, puis arrêter ou reprendre depuis le navigateur.
 Une référence existante n'est jamais écrasée. On peut aussi démarrer directement :
 
 ```sh
-python3 web/server.py demo demo.baseline --interval 2
+python3 web/server.py /chemin/vers/dossier-test /chemin/vers/reference --interval 2
 ```
 
 Le serveur écoute uniquement sur 127.0.0.1. Les routes POST exigent une origine
