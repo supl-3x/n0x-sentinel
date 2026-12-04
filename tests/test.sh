@@ -49,4 +49,25 @@ PYJSON
 else
     grep '"anomalies":4' "$T/report.json"
 fi
+
+sh scripts/demo.sh --json > "$T/demo.json"
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$T/demo.json" <<'PYDEMO'
+import json
+import sys
+with open(sys.argv[1]) as f:
+    report = json.load(f)
+assert report['summary'] == dict(unchanged=1, modified=1, new=1, deleted=1, anomalies=3)
+assert {event['path'] for event in report['events']} == {
+    'new.txt', 'old.txt', 'sub/config.txt'
+}
+PYDEMO
+else
+    grep '"anomalies":3' "$T/demo.json"
+fi
+sh scripts/demo.sh > "$T/demo.txt"
+grep 'MODIFIED.*sub/config.txt' "$T/demo.txt"
+grep 'DELETED.*old.txt' "$T/demo.txt"
+grep 'NEW.*new.txt' "$T/demo.txt"
+
 echo 'All tests passed.'
